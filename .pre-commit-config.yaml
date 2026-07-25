@@ -8,6 +8,10 @@ repos:
       - id: check-toml
       - id: check-added-large-files
         args: ["--maxkb=2048"]
+      - id: check-json
+      - id: detect-private-key
+      - id: detect-secret
+        args: ["--baseline", ".secrets.baseline"]
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.8.6
@@ -15,3 +19,20 @@ repos:
       - id: ruff
         args: ["--fix"]
       - id: ruff-format
+
+  - repo: https://github.com/psf/black
+    rev: 25.1.0
+    hooks:
+      - id: black
+
+  - repo: https://github.com/pycqa/isort
+    rev: 6.0.1
+    hooks:
+      - id: isort
+
+  - repo: https://github.com/python-jsonschema/jsonschema
+    rev: 4.23.0
+    hooks:
+      - id: json-schema
+        files: \.json$
+        exclude: uv\.lock|package-lock\.json|pnpm-lock\.yaml

@@ -10,6 +10,7 @@ constants remain the source of truth; Opik mirrors them.
 
 from __future__ import annotations
 
+import os
 import subprocess
 from functools import lru_cache
 from pathlib import Path
@@ -19,6 +20,9 @@ from job_scout.config import get_settings
 from job_scout.graph.prompts.rank_jobs import RANK_JOBS_PROMPT, RANK_JOBS_PROMPT_NAME
 from job_scout.graph.prompts.reformulate import REFORMULATE_PROMPT, REFORMULATE_PROMPT_NAME
 from job_scout.profile import EXTRACT_PROFILE_PROMPT, EXTRACT_PROFILE_PROMPT_NAME
+from job_scout.utils.logging import get_logger
+
+logger = get_logger(__name__)
 
 _CONFIGURED = False
 
@@ -44,6 +48,7 @@ def configure_opik() -> bool:
     global _CONFIGURED
     settings = get_settings()
     if not settings.has_opik:
+        logger.debug("opik_disabled", reason="no_api_key_or_disabled")
         return False
     if _CONFIGURED:
         return True
@@ -57,6 +62,7 @@ def configure_opik() -> bool:
         force=True,
     )
     _CONFIGURED = True
+    logger.info("opik_configured", project=settings.opik_project_name)
     return True
 
 
@@ -107,8 +113,9 @@ def attach_cv(tracer, pdf_path: str | Path) -> None:
             file_name=Path(pdf_path).name,
             mime_type="application/pdf",
         )
+        logger.debug("cv_attached_to_trace", trace_id=trace_id, file=Path(pdf_path).name)
     except Exception:  # noqa: BLE001, S110 - attachment is a nice-to-have, never fatal
-        pass
+        logger.warning("cv_attachment_failed", file=str(pdf_path))
 
 
 def opik_url() -> str:
@@ -148,5 +155,49 @@ def register_prompts() -> int:
             client.create_prompt(name=name, prompt=text, project_name=project)
             count += 1
         except Exception:  # noqa: BLE001, S110 - never block a run on prompt sync
+            logger.warning("prompt_registration_failed", prompt=name)
             pass
     return count
+
+
+# OpenTelemetry setup (optional)
+def setup_otel_tracing() -> None:
+    """Initialize OpenTelemetry tracing if endpoint is configured."""
+    settings = get_settings()
+    if not settings.otel_exporter_otlp_endpoint:
+        logger.debug("otel_disabled", reason="no_endpoint_configured")
+        return
+
+    try:
+        from opentelemetry import trace
+        from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExporter
+        from opentelemetry.sdk.trace import TracerProvider
+        from opentelemetry.sdk.trace.export import BatchSpanProcessor
+        from opentelemetry.sdk.resources import Resource, SERVICE_NAME
+
+        resource = Resource(attributes={
+            SERVICE_NAME: "job-scout",
+            "deployment.environment": settings.app_env,
+        })
+        provider = TracerProvider(resource=resource)
+        exporter = OTLPSpanExporter(endpoint=settings.otel_exporter_otlp_endpoint, insecure=True)
+        provider.add_span_processor(BatchSpanProcessor(exporter))
+        trace.set_tracer_provider(provider)
+        logger.info("otel_tracing_enabled", endpoint=settings.otel_exporter_otlp_endpoint)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("otel_setup_failed", error=str(exc))
+
+
+# LangSmith setup (optional)
+def setup_langsmith() -> None:
+    """Initialize LangSmith tracing if configured."""
+    settings = get_settings()
+    if not settings.langchain_tracing_v2 or not settings.langsmith_api_key:
+        logger.debug("langsmith_disabled", reason="not_configured")
+        return
+
+    os.environ["LANGCHAIN_TRACING_V2"] = settings.langchain_tracing_v2
+    os.environ["LANGSMITH_API_KEY"] = settings.langsmith_api_key
+    if settings.langsmith_project:
+        os.environ["LANGSMITH_PROJECT"] = settings.langsmith_project
+    logger.info("langsmith_tracing_enabled", project=settings.langsmith_project)

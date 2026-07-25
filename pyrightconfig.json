@@ -3,5 +3,15 @@
   "venv": ".venv",
   "extraPaths": ["src"],
   "pythonVersion": "3.12",
-  "reportMissingModuleSource": "none"
+  "reportMissingModuleSource": "none",
+  "reportUnusedImport": "warning",
+  "reportUnusedVariable": "warning",
+  "reportUnusedFunction": "warning",
+  "reportUnusedClass": "warning",
+  "reportUnusedCoroutine": "warning",
+  "reportUnusedExcept": "warning",
+  "reportUnusedLambda": "warning",
+  "reportUnusedExpression": "warning",
+  "reportUnusedMatch": "warning",
+  "reportUnusedGenerator": "warning"
 }

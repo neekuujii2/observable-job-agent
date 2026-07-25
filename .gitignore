@@ -8,6 +8,7 @@ dist/
 
 # Virtual envs / uv
 .venv/
+.venv3/
 .python-version
 
 # Env & secrets
@@ -22,6 +23,39 @@ dist/
 
 # OS
 .DS_Store
+Thumbs.db
 
 # Batch/snapshot run logs (artifacts, not committed)
 reports/*.log
+reports/*.json
+
+# Docker
+.dockerignore
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Coverage
+htmlcov/
+.coverage
+.coverage.*
+*.cover
+*.py,cover
+
+# Type checking
+.mypy_cache/
+dmypy.json
+
+# uv
+uv.lock
+
+# Gradio
+.gradio/
+*.gradio/
+
+# Build
+*.egg-info/
+.build/

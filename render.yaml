@@ -1,0 +1,66 @@
+services:
+  - type: web
+    name: job-scout
+    env: docker
+    region: oregon
+    plan: starter
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: PORT
+        value: "8000"
+      - key: LOG_LEVEL
+        value: INFO
+      - key: PYTHONUNBUFFERED
+        value: "1"
+      - key: PYTHONDONTWRITEBYTECODE
+        value: "1"
+      - key: SCOUT_MODEL
+        sync: false
+      - key: SCOUT_TAILOR_MODEL
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: OPIK_API_KEY
+        sync: false
+      - key: OPIK_WORKSPACE
+        sync: false
+      - key: OPIK_PROJECT_NAME
+        value: job-scout
+      - key: OPIK_ENABLED
+        value: "true"
+      - key: JSEARCH_API_KEY
+        sync: false
+      - key: ADZUNA_APP_ID
+        sync: false
+      - key: ADZUNA_APP_KEY
+        sync: false
+      - key: MAX_LLM_CALLS_PER_RUN
+        value: "25"
+      - key: OTEL_EXPORTER_OTLP_ENDPOINT
+        value: http://otel-collector:4317
+    disk:
+      name: job-scout-data
+      mountPath: /app/data
+      sizeGB: 1
+
+  - type: redis
+    name: job-scout-redis
+    plan: starter
+    maxmemoryPolicy: allkeys-lru
+    ipAllowList:
+      - source: service:job-scout
+
+databases:
+  - name: job-scout-postgres
+    plan: starter
+    ipAllowList:
+      - source: service:job-scout

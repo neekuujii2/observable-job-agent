@@ -1,0 +1,167 @@
+{
+  "dashboard": {
+    "title": "Job Scout - Overview",
+    "tags": ["job-scout", "ai", "llm"],
+    "timezone": "utc",
+    "panels": [
+      {
+        "title": "HTTP Requests/sec",
+        "type": "graph",
+        "datasource": "Prometheus",
+        "targets": [
+          {
+            "expr": "rate(job_scout_http_requests_total[5m])",
+            "legendFormat": "{{method}} {{endpoint}} {{status}}"
+          }
+        ],
+        "gridPos": {"x": 0, "y": 0, "w": 12, "h": 8}
+      },
+      {
+        "title": "HTTP Request Duration (p95)",
+        "type": "graph",
+        "datasource": "Prometheus",
+        "targets": [
+          {
+            "expr": "histogram_quantile(0.95, rate(job_scout_http_request_duration_seconds_bucket[5m]))",
+            "legendFormat": "{{method}} {{endpoint}}"
+          }
+        ],
+        "gridPos": {"x": 12, "y": 0, "w": 12, "h": 8}
+      },
+      {
+        "title": "LLM Calls Total",
+        "type": "graph",
+        "datasource": "Prometheus",
+        "targets": [
+          {
+            "expr": "rate(job_scout_llm_calls_total[5m])",
+            "legendFormat": "{{model}} {{operation}} {{status}}"
+          }
+        ],
+        "gridPos": {"x": 0, "y": 8, "w": 12, "h": 8}
+      },
+      {
+        "title": "LLM Call Duration (p95)",
+        "type": "graph",
+        "datasource": "Prometheus",
+        "targets": [
+          {
+            "expr": "histogram_quantile(0.95, rate(job_scout_llm_call_duration_seconds_bucket[5m]))",
+            "legendFormat": "{{model}} {{operation}}"
+          }
+        ],
+        "gridPos": {"x": 12, "y": 8, "w": 12, "h": 8}
+      },
+      {
+        "title": "Job Search Duration",
+        "type": "graph",
+        "datasource": "Prometheus",
+        "targets": [
+          {
+            "expr": "rate(job_scout_job_search_duration_seconds_sum[5m]) / rate(job_scout_job_search_duration_seconds_count[5m])",
+            "legendFormat": "avg"
+          },
+          {
+            "expr": "histogram_quantile(0.95, rate(job_scout_job_search_duration_seconds_bucket[5m]))",
+            "legendFormat": "p95"
+          }
+        ],
+        "gridPos": {"x": 0, "y": 16, "w": 12, "h": 8}
+      },
+      {
+        "title": "Jobs Found & Ranked",
+        "type": "graph",
+        "datasource": "Prometheus",
+        "targets": [
+          {
+            "expr": "rate(job_scout_jobs_found_total[5m])",
+            "legendFormat": "found {{source}}"
+          },
+          {
+            "expr": "rate(job_scout_jobs_ranked_total[5m])",
+            "legendFormat": "ranked {{status}}"
+          }
+        ],
+        "gridPos": {"x": 12, "y": 16, "w": 12, "h": 8}
+      },
+      {
+        "title": "Fit Score Distribution",
+        "type": "graph",
+        "datasource": "Prometheus",
+        "targets": [
+          {
+            "expr": "rate(job_scout_job_fit_score_bucket[5m])",
+            "legendFormat": "le={{le}}"
+          }
+        ],
+        "gridPos": {"x": 0, "y": 24, "w": 12, "h": 8}
+      },
+      {
+        "title": "LLM Cost (USD/hour)",
+        "type": "graph",
+        "datasource": "Prometheus",
+        "targets": [
+          {
+            "expr": "rate(job_scout_llm_cost_usd_total[5m]) * 3600",
+            "legendFormat": "{{model}}"
+          }
+        ],
+        "gridPos": {"x": 12, "y": 24, "w": 12, "h": 8}
+      },
+      {
+        "title": "Reformulation Loops",
+        "type": "graph",
+        "datasource": "Prometheus",
+        "targets": [
+          {
+            "expr": "rate(job_scout_reformulation_loops_total[5m])",
+            "legendFormat": "{{status}}"
+          }
+        ],
+        "gridPos": {"x": 0, "y": 32, "w": 12, "h": 8}
+      },
+      {
+        "title": "Profile Extractions",
+        "type": "graph",
+        "datasource": "Prometheus",
+        "targets": [
+          {
+            "expr": "rate(job_scout_profile_extractions_total[5m])",
+            "legendFormat": "{{status}}"
+          }
+        ],
+        "gridPos": {"x": 12, "y": 32, "w": 12, "h": 8}
+      },
+      {
+        "title": "Active Operations",
+        "type": "stat",
+        "datasource": "Prometheus",
+        "targets": [
+          {
+            "expr": "job_scout_active_operations",
+            "legendFormat": "{{operation}}"
+          }
+        ],
+        "gridPos": {"x": 0, "y": 40, "w": 12, "h": 4}
+      },
+      {
+        "title": "Error Rate",
+        "type": "graph",
+        "datasource": "Prometheus",
+        "targets": [
+          {
+            "expr": "rate(job_scout_errors_total[5m])",
+            "legendFormat": "{{error_type}} {{component}}"
+          }
+        ],
+        "gridPos": {"x": 12, "y": 40, "w": 12, "h": 8}
+      }
+    ],
+    "time": {
+      "from": "now-1h",
+      "to": "now"
+    },
+    "refresh": "30s"
+  },
+  "overwrite": true
+}

@@ -18,6 +18,24 @@ from job_scout.graph import build_graph
 from job_scout.graph.schemas import Profile, RankedJob
 from job_scout.profile import extract_profile
 from job_scout.tracing import attach_cv, get_tracer, opik_url, trace_graph
+from job_scout.utils.logging import get_logger
+from job_scout.utils.metrics import (
+    job_search_duration_seconds,
+    job_search_requests_total,
+    jobs_found_total,
+    jobs_ranked_total,
+    job_fit_score,
+    llm_calls_total,
+    llm_call_duration_seconds,
+    llm_tokens_total,
+    llm_cost_usd_total,
+    reformulation_loops_total,
+    profile_extractions_total,
+    profile_extraction_duration_seconds,
+    active_operations,
+)
+
+logger = get_logger(__name__)
 
 _PRICES_PER_MTOK: dict[str, tuple[float, float]] = {
     "gpt-4o-mini": (0.15, 0.60),
@@ -88,10 +106,15 @@ def stream_search(
 
     result = RunResult(opik_url=opik_url(), profile=profile)
     start = time.monotonic()
+
+    active_operations.labels(operation="graph_execution").inc()
+    job_search_requests_total.labels(source="graph", status="started").inc()
+
     try:
         for chunk in graph.stream(inputs, config=config, stream_mode="updates"):
             for node_name, update in chunk.items():
                 yield ("status", _status_line(node_name, update))
+                _record_node_metrics(node_name, update)
 
         final = graph.get_state(config).values
         result.profile = final.get("profile")
@@ -101,18 +124,69 @@ def stream_search(
         result.n_jobs_fetched = len(final.get("jobs", []))
         result.n_jobs_ranked = len(result.ranked_jobs)
         result.errors = final.get("errors", [])
+
+        # Record fit scores
+        for job in result.ranked_jobs:
+            job_fit_score.observe(job.fit_score)
+
+        jobs_ranked_total.labels(status="success").inc(result.n_jobs_ranked)
+
     except Exception as exc:  # noqa: BLE001 - report as a failed run, keep the trace
         result.failed = True
         result.error_message = f"{type(exc).__name__}: {exc}"
+        logger.error("graph_execution_failed", error=str(exc), thread_id=thread_id)
+        jobs_ranked_total.labels(status="error").inc()
     finally:
         result.latency_s = round(time.monotonic() - start, 2)
         result.cost_usd = _estimate_cost(usage_cb.usage_metadata, settings.scout_model)
+
+        # Record LLM usage metrics
+        _record_llm_metrics(usage_cb.usage_metadata, settings.scout_model)
+
         if cv_path:
             attach_cv(tracer, cv_path)
         if tracer:
             tracer.flush()
 
+        active_operations.labels(operation="graph_execution").dec()
+        job_search_duration_seconds.observe(result.latency_s)
+        job_search_requests_total.labels(source="graph", status="error" if result.failed else "success").inc()
+
     yield ("result", result)
+
+
+def _record_node_metrics(node_name: str, update: dict) -> None:
+    """Record metrics for a graph node execution."""
+    if node_name == "fetch_jobs":
+        job_search_requests_total.labels(source="graph", status="started").inc()
+        jobs = update.get("jobs", [])
+        jobs_found_total.labels(source="combined").inc(len(jobs))
+    elif node_name == "rank_jobs":
+        jobs_ranked_total.labels(status="success").inc(len(update.get("ranked_jobs", [])))
+    elif node_name == "reformulate_query":
+        reformulation_loops_total.labels(status="triggered").inc()
+
+
+def _record_llm_metrics(usage_metadata: dict, model: str) -> None:
+    """Record LLM usage metrics from callback handler."""
+    if not usage_metadata:
+        return
+
+    model_name = model.split(":")[-1]
+
+    for provider, stats in usage_metadata.items():
+        input_tokens = stats.get("input_tokens", 0)
+        output_tokens = stats.get("output_tokens", 0)
+        total_tokens = input_tokens + output_tokens
+
+        if total_tokens > 0:
+            llm_calls_total.labels(model=model_name, operation="mixed", status="success").inc()
+            llm_tokens_total.labels(model=model_name, type="input").inc(input_tokens)
+            llm_tokens_total.labels(model=model_name, type="output").inc(output_tokens)
+
+            # Estimate cost
+            cost = _estimate_cost({provider: stats}, model)
+            llm_cost_usd_total.labels(model=model_name).inc(cost)
 
 
 def _status_line(node_name: str, update: dict) -> str:
@@ -130,7 +204,17 @@ def run_once(cv_text: str, *, cv_path: str | None = None, thread_id: str, tags: 
 
     Used by the batch runner, which starts from raw CV text.
     """
-    profile = extract_profile(cv_text, thread_id=thread_id, tags=tags)
+    profile_start = time.monotonic()
+    try:
+        profile = extract_profile(cv_text, thread_id=thread_id, tags=tags)
+        profile_extractions_total.labels(status="success").inc()
+    except Exception as exc:  # noqa: BLE001
+        profile_extractions_total.labels(status="error").inc()
+        logger.error("profile_extraction_failed", error=str(exc), thread_id=thread_id)
+        raise
+    finally:
+        profile_extraction_duration_seconds.observe(time.monotonic() - profile_start)
+
     result = RunResult()
     for kind, payload in stream_search(profile, cv_text=cv_text, cv_path=cv_path, thread_id=thread_id, tags=tags):
         if kind == "result":
